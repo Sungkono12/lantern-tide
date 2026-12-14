@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Tide — a cozy harbor puzzle-simulation</title>
+<meta name="description" content="Guide lighthouse light with mirrors and relay lanterns, manage your oil budget, and anchor against the tide. A polished browser puzzle-simulation.">
+<style>
+  :root{
+    --ink:#eaf4ff; --muted:#9db8d6; --gold:#ffd166; --gold2:#ff9f43;
+    --panel:rgba(10,25,47,.82); --panel2:rgba(16,38,68,.9); --line:rgba(140,190,255,.22);
+    --good:#5eead4; --bad:#fb7185;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#04101f;color:var(--ink);
+    font-family:ui-rounded,"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;}
+  body{min-height:100vh;background:
+    radial-gradient(1100px 520px at 18% -8%,rgba(64,120,210,.35),transparent 60%),
+    radial-gradient(900px 500px at 92% 0%,rgba(255,159,67,.16),transparent 55%),
+    linear-gradient(180deg,#071a33 0%,#04101f 55%,#020a16 100%);}
+  header{display:flex;align-items:center;gap:16px;max-width:1380px;margin:0 auto;padding:14px 20px 6px}
+  .logo{font-size:30px;filter:drop-shadow(0 0 12px rgba(255,209,102,.8))}
+  h1{font-size:26px;margin:0;letter-spacing:.14em;font-weight:800}
+  h1 span{color:var(--gold)}
+  .tag{color:var(--muted);font-size:13px;margin-top:2px}
+  header .spacer{flex:1}
+  .pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;color:var(--muted)}
+  .pill b{color:var(--gold)}
+  main{max-width:1380px;margin:0 auto;padding:10px 20px 22px;display:flex;gap:16px;align-items:flex-start}
+  #stage{flex:1;min-width:0;position:relative}
+  #hud{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 13px;font-size:13px;color:var(--muted);min-width:104px}
+  .stat b{display:block;font-size:18px;color:var(--ink);line-height:1.15}
+  .stat.warn b{color:var(--bad)} .stat.good b{color:var(--good)}
+  #boardWrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(140,190,255,.35);
+    box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(10,25,47,.35),0 0 44px rgba(64,140,255,.14)}
+  canvas{display:block;width:100%;height:auto;cursor:pointer;background:#06263f}
+  #tideBanner{position:absolute;left:50%;top:14px;transform:translateX(-50%) translateY(-70px);transition:transform .35s;
+    background:linear-gradient(90deg,#0e4d7a,#1273b8);border:1px solid #7dd3fc;color:#e0f2fe;
+    padding:8px 18px;border-radius:999px;font-weight:700;font-size:14px;pointer-events:none;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+  #tideBanner.show{transform:translateX(-50%) translateY(0)}
+  #toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(80px);transition:transform .3s;
+    background:rgba(6,18,36,.92);border:1px solid var(--line);color:var(--ink);padding:9px 18px;border-radius:12px;
+    font-size:14px;pointer-events:none;max-width:92%;text-align:center}
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  aside{width:300px;flex:none;display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;backdrop-filter:blur(6px)}
+  .card h2{margin:0 0 8px;font-size:13px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  #levelName{font-size:20px;font-weight:800;margin:0}
+  #objective{color:var(--muted);font-size:14px;line-height:1.45;margin:6px 0 0}
+  .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+    padding:10px 10px;cursor:pointer;transition:transform .08s,border-color .15s,background .15s;text-align:left}
+  button:hover{border-color:rgba(255,209,102,.65);transform:translateY(-1px)}
+  button:active{transform:translateY(0)}
+  button.sel{background:linear-gradient(160deg,rgba(255,209,102,.28),rgba(255,159,67,.14));border-color:var(--gold)}
+  button:disabled{opacity:.38;cursor:not-allowed;transform:none}
+  .tool .ic{font-size:20px;display:block}
+  .tool .nm{font-weight:700;font-size:14px}
+  .tool .sub{display:block;color:var(--muted);font-size:11.5px;margin-top:2px;line-height:1.35}
+  .tool .cnt{float:right;background:rgba(255,209,102,.18);color:var(--gold);border-radius:999px;padding:1px 9px;font-weight:800;font-size:13px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row button{flex:1;text-align:center;font-weight:700;font-size:13.5px;padding:9px 6px}
+  .primary{background:linear-gradient(160deg,#ffd166,#ff9f43)!important;color:#3a2403!important;border-color:#ffe3a3!important}
+  #levels{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  #levels button{text-align:center;padding:7px 2px;font-weight:800;font-size:14px;border-radius:10px}
+  #levels button .st{display:block;font-size:9px;color:var(--gold);letter-spacing:1px;min-height:11px}
+  #levels button.cur{border-color:var(--gold);background:rgba(255,209,102,.2)}
+  kbd{background:#12294a;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11.5px;font-family:inherit}
+  .keys{color:var(--muted);font-size:12.5px;line-height:1.9;margin:0}
+  /* overlays */
+  #overlay{position:fixed;inset:0;background:rgba(2,8,18,.72);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
+  #overlay.show{display:flex}
+  .sheet{background:linear-gradient(170deg,#0d2447,#071831);border:1px solid rgba(140,190,255,.4);border-radius:22px;
+    max-width:640px;width:100%;padding:34px 38px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6);max-height:92vh;overflow:auto}
+  .sheet .big{font-size:52px;filter:drop-shadow(0 0 18px rgba(255,209,102,.85))}
+  .sheet h2{margin:8px 0 4px;font-size:32px;letter-spacing:.1em}
+  .sheet h2 span{color:var(--gold)}
+  .sheet p{color:var(--muted);line-height:1.6;font-size:15px}
+  .sheet .row{margin-top:18px}
+  .sheet .row button{padding:13px 10px;font-size:15px;border-radius:14px}
+  .stars{font-size:44px;letter-spacing:8px;color:#33507c;margin:6px 0}
+  .stars .on{color:var(--gold);text-shadow:0 0 18px rgba(255,209,102,.9)}
+  .how{text-align:left;color:var(--muted);line-height:1.65;font-size:14.5px}
+  .how b{color:var(--ink)}
+  footer{max-width:1380px;margin:0 auto;padding:0 20px 18px;color:#5f7ea6;font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}
+  @media (max-width:980px){main{flex-direction:column}aside{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🏮</div>
+  <div>
+    <h1>LANTERN <span>TIDE</span></h1>
+    <div class="tag">A cozy harbor puzzle-simulation — bend the lighthouse beam, mind the tide.</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="pill">⭐ <b id="totalStars">0</b> / 36 &nbsp;·&nbsp; 🏆 Best <b id="totalBest">0</b></div>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="hud">
+      <div class="stat" id="stTargets">Boats lit<b>0 / 1</b></div>
+      <div class="stat" id="stTime">Night left<b>—</b></div>
+      <div class="stat" id="stTide">Next tide<b>—</b></div>
+      <div class="stat" id="stOil">Oil spent<b>0</b></div>
+      <div class="stat" id="stScore">Score<b>0</b></div>
+    </div>
+    <div id="boardWrap">
+      <canvas id="game" width="960" height="672" aria-label="Lantern Tide game board"></canvas>
+      <div id="tideBanner">🌊 Tide incoming — anchor pieces on sand!</div>
+      <div id="toast"></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2 id="levelKicker">Night 1</h2>
+      <p id="levelName">First Light</p>
+      <p id="objective"></p>
+    </div>
+    <div class="card">
+      <h2>Harbor tools</h2>
+      <div class="tools">
+        <button class="tool sel" id="tool-mirror"><span class="cnt" id="cnt-mirror">×1</span><span class="ic">🪞</span><span class="nm">Mirror</span><span class="sub">Bends the beam 90°. 10 oil · key <kbd>1</kbd></span></button>
+        <button class="tool" id="tool-relay"><span class="cnt" id="cnt-relay">×0</span><span class="ic">🏮</span><span class="nm">Relay lantern</span><span class="sub">Splits light 3 ways. 20 oil · key <kbd>2</kbd></span></button>
+        <button class="tool" id="tool-anchor"><span class="cnt" id="cnt-anchor">×0</span><span class="ic">⚓</span><span class="nm">Anchor</span><span class="sub">Tide-proof a piece on sand. 15 oil · <kbd>3</kbd></span></button>
+        <button class="tool" id="tool-erase"><span class="ic">🧹</span><span class="nm">Remove</span><span class="sub">Refund a piece. Key <kbd>4</kbd></span></button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnRotate">⟳ Rotate <kbd>R</kbd></button>
+        <button id="btnHint">💡 Hint <kbd>H</kbd></button>
+        <button id="btnReset">↺ Reset</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnPause">⏸ Pause <kbd>P</kbd></button>
+        <button id="btnSound">🔊 Sound <kbd>M</kbd></button>
+        <button id="btnHelp">? How to play</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Nights</h2>
+      <div id="levels"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnDaily">📅 Daily harbor</button>
+        <button id="btnEndless">♾️ Endless nights</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Controls</h2>
+      <p class="keys">
+        <b style="color:var(--ink)">Mouse</b> click water to place · click a mirror to flip it · drag pieces to move · right-click flips<br>
+        <b style="color:var(--ink)">Keyboard</b> <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> cursor · <kbd>Enter</kbd> place · <kbd>R</kbd> rotate · <kbd>X</kbd> remove · <kbd>1–4</kbd> tools · <kbd>Space</kbd> pause
+      </p>
+    </div>
+  </aside>
+</main>
+<footer>
+  <span>Lantern Tide · built for OpenGame Game Jam #1 · Simulation &amp; management</span>
+  <span>No account, no downloads — just light the harbor. Progress saves on this device.</span>
+</footer>
+
+<div id="overlay"><div class="sheet" id="sheet"></div></div>
+
+<script>
+"use strict";
+/* ================= Lantern Tide =================
+   Original puzzle-simulation: route a lighthouse beam with mirrors and
+   relay lanterns to light every boat, inside an oil budget, before the
+   night ends — while the tide periodically floods sand tiles and washes
+   away anything you forgot to anchor. 12 handcrafted nights + a seeded
+   daily harbor + endless generated nights. No assets, no network. */
+const COLS=10, ROWS=7, CELL=96, W=COLS*CELL, H=ROWS*CELL;
+const DIRS={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]};
+const OPP={N:"S",S:"N",E:"W",W:"E"};
+// mirror 0 = "/"  (E<->N, W<->S) ; mirror 1 = "\" (E<->S, W<->N)
+const REFLECT=[{E:"N",N:"E",W:"S",S:"W"},{E:"S",S:"E",W:"N",N:"W"}];
+const COST={mirror:10,relay:20,anchor:15};
+const HOLD_TO_WIN=1.2;
+
+/* solution entries double as the hint system and are verified by tests */
+const LEVELS=[
+ {name:"First Light",time:120,tide:0,budget:30,inv:{mirror:1,relay:0,anchor:0},
+  src:[0,3],targets:[[5,1]],rocks:[[2,1],[7,5],[8,2]],sand:[],
+  hint:"Place a mirror where the beam should turn north, then flip it with R or a click.",
+  solution:[["mirror",5,3,0]],parTime:70,parSpend:10},
+ {name:"Two Bends",time:130,tide:0,budget:40,inv:{mirror:2,relay:0,anchor:0},
+  src:[0,5],targets:[[8,1]],rocks:[[5,3],[1,1],[6,6]],sand:[],
+  hint:"North first, then east. Two mirrors, two flips of luck.",
+  solution:[["mirror",3,5,0],["mirror",3,1,0]],parTime:75,parSpend:20},
+ {name:"Harbor Row",time:140,tide:0,budget:45,inv:{mirror:2,relay:0,anchor:0},
+  src:[0,1],targets:[[4,3],[8,5]],rocks:[[7,1],[2,5],[6,3]],sand:[],
+  hint:"One beam can light boats along the way — route it past both.",
+  solution:[["mirror",4,1,1],["mirror",4,5,1]],parTime:80,parSpend:20},
+ {name:"The Relay",time:150,tide:0,budget:55,inv:{mirror:0,relay:1,anchor:0},
+  src:[0,3],targets:[[5,1],[5,5],[9,3]],rocks:[[2,0],[8,0],[2,6],[8,6]],sand:[],
+  hint:"A relay lantern splits one beam into three. Feed it straight on.",
+  solution:[["relay",5,3,0]],parTime:85,parSpend:20},
+ {name:"Sand & Tide",time:170,tide:34,budget:70,inv:{mirror:2,relay:0,anchor:1},
+  src:[0,6],targets:[[6,2]],rocks:[[5,4],[8,5],[1,2]],sand:[[2,6],[4,6],[7,6]],
+  hint:"Sand floods when the tide comes in. Anchor anything precious sitting on it.",
+  solution:[["mirror",2,6,0],["mirror",2,2,0]],parTime:95,parSpend:35},
+ {name:"Rock Garden",time:170,tide:0,budget:50,inv:{mirror:2,relay:0,anchor:0},
+  src:[0,0],targets:[[7,3],[9,6]],rocks:[[3,2],[4,4],[2,6],[5,1],[1,4]],sand:[],
+  hint:"Rocks swallow light. Sail the beam around them, not through them.",
+  solution:[["mirror",7,0,1],["mirror",7,6,1]],parTime:95,parSpend:20},
+ {name:"Three Lanterns",time:180,tide:40,budget:80,inv:{mirror:1,relay:1,anchor:0},
+  src:[0,3],targets:[[3,0],[3,6],[6,0]],rocks:[[8,3],[1,1],[8,6]],sand:[],
+  hint:"Split first, then bend one branch north with a mirror.",
+  solution:[["relay",3,3,0],["mirror",6,3,0]],parTime:100,parSpend:30},
+ {name:"The Serpent",time:200,tide:0,budget:70,inv:{mirror:4,relay:0,anchor:0},
+  src:[0,6],targets:[[2,3],[6,3],[9,5]],rocks:[[4,6],[8,1],[4,0],[1,1]],sand:[],
+  hint:"A long S-curve lights three boats. Follow the water.",
+  solution:[["mirror",2,6,0],["mirror",2,1,0],["mirror",6,1,1],["mirror",6,5,1]],parTime:110,parSpend:40},
+ {name:"Twin Relays",time:190,tide:44,budget:80,inv:{mirror:0,relay:2,anchor:0},
+  src:[0,3],targets:[[3,0],[3,6],[7,0],[7,6],[9,3]],rocks:[[5,1],[5,5],[1,6]],sand:[[5,3]],
+  hint:"Chain two relays and the whole harbor glows at once.",
+  solution:[["relay",3,3,0],["relay",7,3,0]],parTime:105,parSpend:40},
+ {name:"Low Water",time:210,tide:32,budget:110,inv:{mirror:2,relay:1,anchor:2},
+  src:[0,5],targets:[[3,0],[7,6]],rocks:[[5,5],[9,2],[1,1]],sand:[[3,5],[7,2],[5,0]],
+  hint:"Both turning points sit on sand. Budget oil for two anchors.",
+  solution:[["mirror",3,5,0],["relay",3,2,0],["mirror",7,2,1]],parTime:120,parSpend:70},
+ {name:"The Long Watch",time:220,tide:38,budget:90,inv:{mirror:4,relay:0,anchor:1},
+  src:[0,0],targets:[[8,3],[2,3],[6,1]],rocks:[[4,3],[5,6],[9,5]],sand:[[8,5],[3,6]],
+  hint:"East, south, west, north, east again — the keeper's patrol route.",
+  solution:[["mirror",8,0,1],["mirror",8,5,0],["mirror",2,5,1],["mirror",2,1,0]],parTime:125,parSpend:55},
+ {name:"Festival Night",time:240,tide:30,budget:140,inv:{mirror:2,relay:2,anchor:2},
+  src:[0,3],targets:[[8,1],[8,5],[7,0],[7,6],[9,3]],rocks:[[2,1],[2,5],[5,6]],sand:[[4,1],[4,5],[6,3]],
+  hint:"Every trick you know, one glorious night. Anchor the sand mirrors!",
+  solution:[["relay",4,3,0],["mirror",4,1,0],["mirror",4,5,1],["relay",7,3,0]],parTime:140,parSpend:90},
+];
+
+/* ---------- save ---------- */
+let save={unlocked:1,stars:{},best:{},muted:false};
+try{const s=JSON.parse(localStorage.getItem("lanternTideSave")||"null");if(s&&s.unlocked)save=Object.assign(save,s);}catch(e){}
+function persist(){try{localStorage.setItem("lanternTideSave",JSON.stringify(save));}catch(e){}}
+
+/* ---------- state ---------- */
+const cv=document.getElementById("game"),ctx=cv.getContext("2d");
+let level=null,levelIdx=0,mode="campaign"; // campaign | daily | endless
+let endlessN=1,pieces=new Map(),tool="mirror",mirrorOrient=0;
+let timeLeft=0,tideClock=0,floodLeft=0,elapsed=0,holdTime=0,hintsUsed=0;
+let litSet=new Set(),segments=[],relayLit=new Set(),paused=false,over=false,started=false;
+let hover=null,cursor={x:5,y:3},drag=null,particles=[],floaters=[],shake=0,hintGhost=null,hintUntil=0;
+let toastTimer=0,prevLit=new Set();
+const key=(x,y)=>x+","+y;
+const inB=(x,y)=>x>=0&&x<COLS&&y>=0&&y<ROWS;
+const $=id=>document.getElementById(id);
+
+/* ---------- audio (synthesized, no assets) ---------- */
+let AC=null;
+function audio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+  if(AC&&AC.state==="suspended")AC.resume();return AC;}
+function tone(f,dur,type,vol,when){if(save.muted||!AC)return;const ac=AC;
+  if(ac.state==="suspended")ac.resume();
+  const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();
+  o.type=type||"sine";o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.12,t+.015);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+.05);}
+const sfx={
+  place:()=>{tone(523,.16,"triangle",.14);tone(784,.2,"sine",.08,.05);},
+  flip:()=>tone(660,.1,"triangle",.1),
+  remove:()=>tone(330,.14,"triangle",.1),
+  lit:n=>tone(659*Math.pow(1.122,n),.35,"sine",.14),
+  anchor:()=>{tone(196,.25,"triangle",.16);tone(392,.3,"sine",.1,.06);},
+  splash:()=>{tone(180,.4,"sine",.14);tone(120,.5,"sine",.1,.1);},
+  error:()=>tone(160,.18,"square",.05),
+  win:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,"triangle",.14,i*.11)),
+  lose:()=>[392,330,262].forEach((f,i)=>tone(f,.45,"triangle",.12,i*.16)),
+};
+
+/* ---------- beam tracing ---------- */
+function traceBeam(){
+  segments=[];litSet=new Set();relayLit=new Set();
+  const rockSet=new Set(level.rocks.map(r=>key(r[0],r[1])));
+  const targetSet=new Set(level.targets.map(t=>key(t[0],t[1])));
+  const seen=new Set(),queue=[{x:level.src[0],y:level.src[1],dir:"E"}];
+  while(queue.length){
+    let {x,y,dir}=queue.shift();
+    while(true){
+      const state=x+","+y+","+dir;
+      if(seen.has(state))break;seen.add(state);
+      const nx=x+DIRS[dir][0],ny=y+DIRS[dir][1];
+      if(!inB(nx,ny)){segments.push([x,y,nx,ny]);break;}
+      segments.push([x,y,nx,ny]);x=nx;y=ny;
+      if(rockSet.has(key(x,y)))break;
+      if(targetSet.has(key(x,y)))litSet.add(key(x,y));
+      const p=pieces.get(key(x,y));
+      if(!p)continue;
+      if(p.type==="mirror"){dir=REFLECT[p.orient][dir];continue;}
+      if(p.type==="relay"){
+        relayLit.add(key(x,y));
+        for(const d of["N","E","S","W"])if(d!==OPP[dir])queue.push({x,y,dir:d});
+        break;
+      }
+    }
+  }
+  // chime + sparkle for newly lit boats
+  for(const k of litSet)if(!prevLit.has(k)){
+    sfx.lit(litSet.size);
+    const [x,y]=k.split(",").map(Number);
+    burst(x*CELL+CELL/2,y*CELL+CELL/2-14,"#ffd166",16);
+    floaters.push({x:x*CELL+CELL/2,y:y*CELL+18,txt:"✦ lit!",t:0,col:"#ffd166"});
+  }
+  prevLit=new Set(litSet);
+}
+function spent(){let s=0;for(const p of pieces.values()){s+=COST[p.type];if(p.anchored)s+=COST.anchor;}return s;}
+function remaining(type){let used=0;for(const p of pieces.values())if(p.type===type)used++;
+  return level.inv[type]-used;}
+function anchorsLeft(){let used=0;for(const p of pieces.values())if(p.anchored)used++;
+  return level.inv.anchor-used;}
+
+/* ---------- generated nights (daily / endless) ---------- */
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function mirrorFor(inDir,outDir){return REFLECT[0][inDir]===outDir?0:1;}
+function generate(seed,label,difficulty){
+  const R=rng(seed),pick=a=>a[Math.floor(R()*a.length)];
+  const sy=pick([1,3,5]);
+  const verticals=Math.min(4,1+Math.floor(Math.max(0,difficulty-1)/2)+(R()<.4?1:0)); // 1..4 detours
+  let xs=[],x=2;for(let i=0;i<verticals;i++){xs.push(x);x+=2;if(x>8)break;}
+  const n=xs.length;
+  let rows=[sy];for(let i=0;i<n;i++){let y;do{y=Math.floor(R()*ROWS);}while(Math.abs(y-rows[rows.length-1])<2);rows.push(y);}
+  // path: E along rows[0] to xs[0], vertical to rows[1], E to xs[1]... final E to col 9
+  // mirrors come in pairs at (xs[i],rows[i]) and (xs[i],rows[i+1]) — use even count
+  const solution=[],pathCells=new Set();
+  const addPath=(x0,y0,x1,y1)=>{const dx=Math.sign(x1-x0),dy=Math.sign(y1-y0);let cx=x0,cy=y0;
+    pathCells.add(key(cx,cy));while(cx!==x1||cy!==y1){cx+=dx;cy+=dy;pathCells.add(key(cx,cy));}};
+  let cx=0,cy=sy;
+  for(let i=0;i<n;i++){
+    addPath(cx,cy,xs[i],cy);
+    const vDir=rows[i+1]>cy?"S":"N";
+    solution.push(["mirror",xs[i],cy,mirrorFor("E",vDir)]);
+    addPath(xs[i],cy,xs[i],rows[i+1]);cy=rows[i+1];
+    solution.push(["mirror",xs[i],cy,mirrorFor(vDir,"E")]);cx=xs[i];
+  }
+  addPath(xs[n-1],cy,9,cy);
+  const solCells=new Set(solution.map(s=>key(s[1],s[2])));
+  const targets=[[9,cy]];
+  const mid=[...pathCells].filter(k=>!solCells.has(k)&&!k.startsWith("0,")&&k!==key(9,cy));
+  for(let i=0;i<2&&mid.length;i++){const k=mid.splice(Math.floor(R()*mid.length),1)[0];
+    targets.push(k.split(",").map(Number));}
+  const rocks=[];let guard=0;
+  while(rocks.length<4&&guard++<200){const rx=1+Math.floor(R()*9),ry=Math.floor(R()*ROWS);
+    if(!pathCells.has(key(rx,ry))&&!rocks.some(r=>r[0]===rx&&r[1]===ry))rocks.push([rx,ry]);}
+  const sand=[];const sandOnSol=R()<.7&&difficulty>1;
+  if(sandOnSol){const s=pick(solution);sand.push([s[1],s[2]]);}
+  guard=0;while(sand.length<3&&guard++<200){const rx=1+Math.floor(R()*9),ry=Math.floor(R()*ROWS);
+    if(!solCells.has(key(rx,ry))&&!targets.some(t=>t[0]===rx&&t[1]===ry)&&
+       !rocks.some(r=>r[0]===rx&&r[1]===ry)&&!sand.some(s=>s[0]===rx&&s[1]===ry))sand.push([rx,ry]);}
+  const mirrors=solution.length;
+  return{name:label,time:170+difficulty*10,tide:difficulty>1?36:0,
+    budget:mirrors*COST.mirror+(sandOnSol?COST.anchor:0)+30,
+    inv:{mirror:mirrors+1,relay:0,anchor:sandOnSol?1:0},
+    src:[0,sy],targets,rocks,sand,
+    hint:"A fresh harbor, charted this morning. Trace the beam in your head first.",
+    solution,parTime:80,parSpend:mirrors*COST.mirror+(sandOnSol?COST.anchor:0)};
+}
+
+/* ---------- level flow ---------- */
+function loadLevel(lv,idx,md){
+  level=lv;levelIdx=idx;mode=md;pieces=new Map();prevLit=new Set();
+  timeLeft=lv.time;elapsed=0;holdTime=0;hintsUsed=0;paused=false;over=false;
+  floodLeft=0;tideClock=lv.tide?lv.tide:Infinity;hintGhost=null;particles=[];floaters=[];
+  tool="mirror";mirrorOrient=0;cursor={x:Math.min(5,COLS-1),y:lv.src[1]};
+  $("levelKicker").textContent=mode==="campaign"?("Night "+(idx+1)+" of "+LEVELS.length):
+    mode==="daily"?"Daily harbor":("Endless · night "+endlessN);
+  $("levelName").textContent=lv.name;
+  $("objective").textContent="Light all "+lv.targets.length+" boat"+(lv.targets.length>1?"s":"")+
+    " at once and hold the glow. "+lv.hint;
+  traceBeam();refreshUI();buildLevelButtons();
+}
+function startCampaign(i){loadLevel(LEVELS[i],i,"campaign");hideOverlay();}
+function toast(msg,ms){const t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),ms||2600);}
+function refreshUI(){
+  $("cnt-mirror").textContent="×"+remaining("mirror");
+  $("cnt-relay").textContent="×"+remaining("relay");
+  $("cnt-anchor").textContent="×"+anchorsLeft();
+  for(const t of["mirror","relay","anchor","erase"])
+    $("tool-"+t).classList.toggle("sel",tool===t);
+  $("tool-relay").disabled=level.inv.relay===0;
+  $("tool-anchor").disabled=level.inv.anchor===0;
+  $("btnSound").innerHTML=(save.muted?"🔇 Muted":"🔊 Sound")+" <kbd>M</kbd>";
+  $("btnPause").innerHTML=(paused?"▶ Resume":"⏸ Pause")+" <kbd>P</kbd>";
+  const stars=Object.values(save.stars).reduce((a,b)=>a+b,0);
+  const best=Object.values(save.best).reduce((a,b)=>a+b,0);
+  $("totalStars").textContent=stars;$("totalBest").textContent=best;
+  updateHUD();
+}
+function fmt(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function updateHUD(){
+  const lit=litSet.size,tot=level.targets.length;
+  $("stTargets").innerHTML="Boats lit<b>"+lit+" / "+tot+(lit===tot?" ✨":"")+"</b>";
+  $("stTargets").className="stat"+(lit===tot?" good":"");
+  $("stTime").innerHTML="Night left<b>"+fmt(timeLeft)+"</b>";
+  $("stTime").className="stat"+(timeLeft<20?" warn":"");
+  $("stTide").innerHTML=floodLeft>0?"🌊 Tide in!<b>"+fmt(floodLeft)+"</b>":
+    level.tide?"Next tide<b>"+fmt(tideClock)+"</b>":"Tide<b>calm</b>";
+  $("stTide").className="stat"+((level.tide&&tideClock<=6)||floodLeft>0?" warn":"");
+  const sp=spent();
+  $("stOil").innerHTML="Oil spent / budget<b>"+sp+" / "+level.budget+"</b>";
+  $("stOil").className="stat"+(sp>level.budget*.85?" warn":"");
+  $("stScore").innerHTML="Score<b>"+currentScore()+"</b>";
+}
+function currentScore(){
+  return Math.max(0,litSet.size*150+Math.floor(timeLeft)*2-hintsUsed*150);
+}
+function buildLevelButtons(){
+  const box=$("levels");box.innerHTML="";
+  LEVELS.forEach((lv,i)=>{
+    const b=document.createElement("button");
+    const st=save.stars[i]||0,locked=i+1>save.unlocked;
+    b.innerHTML=(locked?"🔒":(i+1))+'<span class="st">'+"★".repeat(st)+"</span>";
+    b.disabled=locked;b.title=lv.name;
+    if(mode==="campaign"&&i===levelIdx)b.className="cur";
+    b.onclick=()=>{audio();startCampaign(i);};
+    box.appendChild(b);
+  });
+}
+
+/* ---------- actions ---------- */
+function cellBlocked(x,y){
+  if(x===level.src[0]&&y===level.src[1])return"the lighthouse";
+  if(level.rocks.some(r=>r[0]===x&&r[1]===y))return"a rock";
+  if(level.targets.some(t=>t[0]===x&&t[1]===y))return"a boat";
+  return null;
+}
+const isSand=(x,y)=>level.sand.some(s=>s[0]===x&&s[1]===y);
+function deny(msg){sfx.error();shake=Math.max(shake,5);toast(msg);}
+function placeAt(x,y){
+  if(over||paused||!inB(x,y))return;
+  const k=key(x,y),existing=pieces.get(k);
+  if(tool==="erase"){if(existing)removeAt(x,y);return;}
+  if(tool==="anchor"){
+    if(!existing)return deny("Anchor a placed piece — ideally one sitting on sand.");
+    if(existing.anchored)return deny("Already anchored ⚓");
+    if(!isSand(x,y))return deny("Only pieces on sand need anchoring.");
+    if(anchorsLeft()<=0)return deny("No anchors left tonight.");
+    if(spent()+COST.anchor>level.budget)return deny("Not enough oil budget for an anchor.");
+    existing.anchored=true;sfx.anchor();burst(x*CELL+48,y*CELL+70,"#7dd3fc",10);
+    traceBeam();refreshUI();return;
+  }
+  if(existing){ // click a mirror to flip it
+    if(existing.type==="mirror"){existing.orient^=1;sfx.flip();traceBeam();refreshUI();}
+    else toast("Drag the relay to move it, or remove it with tool 4.");
+    return;
+  }
+  const blocked=cellBlocked(x,y);
+  if(blocked)return deny("Can't build on "+blocked+".");
+  if(floodLeft>0&&isSand(x,y))return deny("That sand is underwater right now 🌊");
+  if(remaining(tool)<=0)return deny("No "+(tool==="mirror"?"mirrors":"relay lanterns")+" left — remove one to reuse it.");
+  if(spent()+COST[tool]>level.budget)return deny("Over the oil budget! Remove something first.");
+  pieces.set(k,{type:tool,orient:tool==="mirror"?mirrorOrient:0,anchored:false,born:performance.now()});
+  sfx.place();burst(x*CELL+48,y*CELL+48,"#ffd166",8);
+  traceBeam();refreshUI();
+}
+function removeAt(x,y){
+  if(pieces.delete(key(x,y))){sfx.remove();traceBeam();refreshUI();}
+}
+function rotateAt(x,y){
+  const p=pieces.get(key(x,y));
+  if(p&&p.type==="mirror"){p.orient^=1;sfx.flip();traceBeam();refreshUI();}
+  else{mirrorOrient^=1;toast("Next mirror will face "+(mirrorOrient?"\\":"/")+" — click water to place it.",1600);}
+}
+function useHint(){
+  if(over)return;
+  // find first solution piece not correctly placed
+  for(const [type,x,y,orient] of level.solution){
+    const p=pieces.get(key(x,y));
+    if(!p||p.type!==type||(type==="mirror"&&p.orient!==orient)){
+      hintGhost={type,x,y,orient};hintUntil=performance.now()+4200;hintsUsed++;
+      toast("💡 The old keeper whispers: a "+(type==="mirror"?"mirror facing "+(orient?"\\":"/"):"relay lantern")+
+        " belongs on the glowing tile. (−150 score)",4200);
+      tone(1047,.4,"sine",.1);refreshUI();return;
+    }
+  }
+  // solution placed — maybe an anchor is missing
+  for(const [type,x,y] of level.solution){
+    const p=pieces.get(key(x,y));
+    if(p&&isSand(x,y)&&!p.anchored&&level.inv.anchor>0){
+      hintGhost={type:"anchor",x,y,orient:0};hintUntil=performance.now()+4200;hintsUsed++;
+      toast("💡 Anchor the piece on the glowing sand before the tide takes it. (−150 score)",4200);
+      refreshUI();return;
+    }
+  }
+  toast("✨ Everything is in place — hold the glow!");
+}
+function resetLevel(){loadLevel(level,levelIdx,mode);toast("A fresh night. The harbor believes in you.");}
+
+/* ---------- win / lose ---------- */
+function winLevel(){
+  over=true;sfx.win();
+  for(const t of level.targets)burst(t[0]*CELL+48,t[1]*CELL+34,"#ffd166",34);
+  const timeBonus=Math.floor(timeLeft)*10,oilBonus=Math.max(0,level.budget-spent())*5;
+  const score=1000+timeBonus+oilBonus-hintsUsed*150;
+  let stars=1+(timeLeft>=level.parTime?1:0)+(spent()<=level.parSpend?1:0);
+  let unlockNote="";
+  if(mode==="campaign"){
+    if(stars>(save.stars[levelIdx]||0))save.stars[levelIdx]=stars;
+    if(score>(save.best[levelIdx]||0))save.best[levelIdx]=score;
+    if(levelIdx+2>save.unlocked&&levelIdx+1<LEVELS.length){
+      save.unlocked=levelIdx+2;unlockNote="🔓 Night "+(levelIdx+2)+" unlocked: "+LEVELS[levelIdx+1].name;}
+    else if(levelIdx===LEVELS.length-1)unlockNote="🏆 You finished the Festival — every harbor glows!";
+    persist();
+  }
+  refreshUI();buildLevelButtons();
+  const last=mode==="campaign"&&levelIdx===LEVELS.length-1;
+  showSheet(
+    '<div class="big">🏮</div><h2>HARBOR <span>LIT!</span></h2>'+
+    '<div class="stars">'+[1,2,3].map(i=>'<span class="'+(i<=stars?"on":"")+'">★</span>').join("")+"</div>"+
+    "<p><b style='color:var(--ink);font-size:20px'>"+score+" points</b><br>"+
+    "Night bonus +"+timeBonus+" · Oil saved +"+oilBonus+(hintsUsed?" · Hints −"+(hintsUsed*150):"")+
+    "<br>Finished with "+fmt(timeLeft)+" of night to spare, "+spent()+" oil spent."+
+    (unlockNote?"<br>"+unlockNote:"")+"</p>"+
+    '<div class="row"><button id="ovReplay">↺ Replay</button>'+
+    (mode==="campaign"&&!last?'<button id="ovNext" class="primary">Next night →</button>':"")+
+    (mode==="endless"?'<button id="ovNext" class="primary">Next endless night →</button>':"")+
+    (mode==="daily"?'<button id="ovEndless" class="primary">♾️ Try endless</button>':"")+
+    '<button id="ovMenu">Menu</button></div>');
+  $("ovReplay").onclick=()=>{hideOverlay();resetLevel();};
+  $("ovMenu").onclick=showMenu;
+  const nx=$("ovNext");
+  if(nx)nx.onclick=()=>{hideOverlay();
+    if(mode==="endless"){endlessN++;loadLevel(generate((Math.random()*1e9)|0,"Endless Harbor",Math.min(6,endlessN)),0,"endless");}
+    else startCampaign(levelIdx+1);};
+  const en=$("ovEndless");if(en)en.onclick=()=>startEndless();
+}
+function loseLevel(){
+  over=true;sfx.lose();
+  showSheet('<div class="big">🌑</div><h2>THE NIGHT <span>ENDED</span></h2>'+
+    "<p>The boats drift home in the dark… this time. "+
+    litSet.size+" of "+level.targets.length+" were lit. "+
+    "Try a hint, spend oil wisely, and anchor the sand.</p>"+
+    '<div class="row"><button id="ovRetry" class="primary">↺ Try again</button>'+
+    '<button id="ovMenu2">Menu</button></div>');
+  $("ovRetry").onclick=()=>{hideOverlay();resetLevel();};
+  $("ovMenu2").onclick=showMenu;
+}
+
+/* ---------- overlays ---------- */
+function showSheet(html){$("sheet").innerHTML=html;$("overlay").classList.add("show");}
+function hideOverlay(){$("overlay").classList.remove("show");}
+const overlayOpen=()=>$("overlay").classList.contains("show");
+function showMenu(){
+  const done=Object.keys(save.stars).length;
+  showSheet('<div class="big">🏮</div><h2>LANTERN <span>TIDE</span></h2>'+
+   "<p>You are the keeper of a sleepy harbor. Bend the lighthouse beam with "+
+   "<b style='color:var(--ink)'>mirrors</b> and <b style='color:var(--ink)'>relay lanterns</b> to light every boat — "+
+   "inside your oil budget, before the night ends, while the <b style='color:var(--ink)'>tide</b> floods the sand "+
+   "and washes away anything unanchored.</p>"+
+   "<p>12 handcrafted nights · a daily harbor · endless generated nights<br>"+
+   (done?"⭐ "+Object.values(save.stars).reduce((a,b)=>a+b,0)+" stars across "+done+" nights lit":"Your first night awaits, keeper.")+"</p>"+
+   '<div class="row"><button id="mPlay" class="primary">▶ '+(done?"Continue":"Light the harbor")+'</button>'+
+   '<button id="mDaily">📅 Daily</button><button id="mEndless">♾️ Endless</button><button id="mHelp">? How to play</button></div>');
+  $("mPlay").onclick=()=>{audio();startCampaign(Math.min(save.unlocked-1,LEVELS.length-1));};
+  $("mDaily").onclick=startDaily;$("mEndless").onclick=startEndless;$("mHelp").onclick=showHelp;
+}
+function showHelp(){
+  showSheet('<div class="big">🧭</div><h2>HOW TO <span>PLAY</span></h2><div class="how">'+
+   "<p>🎯 <b>Goal:</b> light <b>every boat at the same time</b> and hold the glow for a breath. Earn up to ★★★ for speed and thrift.</p>"+
+   "<p>🪞 <b>Mirror</b> (10 oil) bends the beam 90°. Click a placed mirror, right-click it, or press <kbd>R</kbd> to flip it. Drag pieces to move them.</p>"+
+   "<p>🏮 <b>Relay lantern</b> (20 oil) splits one beam into three — north, south, and onward.</p>"+
+   "<p>🌊 <b>Tide:</b> sand tiles flood on a timer. Unanchored pieces on sand wash away (refunded, but gone). ⚓ <b>Anchor</b> them for 15 oil. You can't build on flooded sand.</p>"+
+   "<p>🪨 Rocks swallow light. Boats let light pass through. Removing a piece refunds its oil.</p>"+
+   "<p>⌨️ <b>Keyboard:</b> arrows/WASD move the cursor, <kbd>Enter</kbd> places, <kbd>1–4</kbd> pick tools, <kbd>H</kbd> hint, <kbd>P</kbd>/Space pause, <kbd>M</kbd> mute.</p></div>"+
+   '<div class="row"><button id="hBack" class="primary">Back to the harbor</button></div>');
+  $("hBack").onclick=()=>{if(started)hideOverlay();else showMenu();};
+}
+function startDaily(){
+  audio();started=true;
+  const d=new Date(),seed=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+  loadLevel(generate(seed,"Daily Harbor · "+d.toLocaleDateString(undefined,{month:"short",day:"numeric"}),3),0,"daily");
+  hideOverlay();toast("📅 Today's harbor — same chart for every keeper.");
+}
+function startEndless(){
+  audio();started=true;endlessN=1;
+  loadLevel(generate((Math.random()*1e9)|0,"Endless Harbor",1),0,"endless");
+  hideOverlay();toast("♾️ Endless nights — each harbor a little trickier.");
+}
+
+/* ---------- particles / floaters ---------- */
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,sp=30+Math.random()*130;
+  particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-40,t:0,life:.7+Math.random()*.7,col,r:1.5+Math.random()*2.5});}}
+
+/* ---------- input ---------- */
+function eventCell(e){const r=cv.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*COLS),y=Math.floor((e.clientY-r.top)/r.height*ROWS);
+  return inB(x,y)?{x,y}:null;}
+cv.addEventListener("contextmenu",e=>{e.preventDefault();const c=eventCell(e);if(c&&!overlayOpen())rotateAt(c.x,c.y);});
+cv.addEventListener("pointermove",e=>{hover=eventCell(e);
+  if(drag&&hover&&(hover.x!==drag.x||hover.y!==drag.y))drag.moved=true;});
+cv.addEventListener("pointerleave",()=>{hover=null;});
+cv.addEventListener("pointerdown",e=>{
+  audio();if(overlayOpen()||over||paused)return;
+  const c=eventCell(e);if(!c)return;cursor=c;
+  if(e.button===2)return; // contextmenu handles rotate
+  if(e.shiftKey){removeAt(c.x,c.y);return;}
+  const p=pieces.get(key(c.x,c.y));
+  if(p&&tool!=="erase"&&tool!=="anchor"){drag={x:c.x,y:c.y,piece:p,moved:false};return;}
+  placeAt(c.x,c.y);
+});
+cv.addEventListener("pointerup",e=>{
+  if(!drag)return;const d=drag;drag=null;
+  const c=eventCell(e);
+  if(!d.moved){ // simple click on a piece
+    if(d.piece.type==="mirror"){d.piece.orient^=1;sfx.flip();traceBeam();refreshUI();}
+    else toast("🏮 Relay lantern — drag it to move, tool 4 to remove.");
+    return;
+  }
+  if(!c||(c.x===d.x&&c.y===d.y))return;
+  if(pieces.has(key(c.x,c.y))||cellBlocked(c.x,c.y))return deny("Can't drop it there.");
+  if(floodLeft>0&&isSand(c.x,c.y))return deny("That sand is underwater 🌊");
+  pieces.delete(key(d.x,d.y));
+  if(d.piece.anchored&&!isSand(c.x,c.y)){d.piece.anchored=false;toast("⚓ Anchor lifted — oil refunded.");}
+  pieces.set(key(c.x,c.y),d.piece);cursor=c;sfx.place();traceBeam();refreshUI();
+});
+for(const t of["mirror","relay","anchor","erase"])
+  $("tool-"+t).onclick=()=>{audio();tool=t;refreshUI();};
+$("btnRotate").onclick=()=>{audio();rotateAt(cursor.x,cursor.y);};
+$("btnHint").onclick=()=>{audio();useHint();};
+$("btnReset").onclick=()=>{audio();if(!overlayOpen())resetLevel();};
+$("btnPause").onclick=()=>togglePause();
+$("btnSound").onclick=()=>{save.muted=!save.muted;persist();refreshUI();if(!save.muted)sfx.place();};
+$("btnHelp").onclick=showHelp;
+$("btnDaily").onclick=startDaily;
+$("btnEndless").onclick=startEndless;
+function togglePause(){if(over||overlayOpen())return;paused=!paused;refreshUI();
+  toast(paused?"⏸ Paused — the tide waits for no one. (Well, just this once.)":"▶ Resumed.");}
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(k==="m"){$("btnSound").click();return;}
+  if(overlayOpen()){if(k==="enter"||k===" "){const b=$("sheet").querySelector(".primary");if(b)b.click();}return;}
+  audio();
+  const moves={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]};
+  if(moves[k]){cursor.x=Math.max(0,Math.min(COLS-1,cursor.x+moves[k][0]));
+    cursor.y=Math.max(0,Math.min(ROWS-1,cursor.y+moves[k][1]));e.preventDefault();}
+  else if(k==="enter")placeAt(cursor.x,cursor.y);
+  else if(k==="r")rotateAt(cursor.x,cursor.y);
+  else if(k==="x"||k==="delete"||k==="backspace")removeAt(cursor.x,cursor.y);
+  else if(k==="h")useHint();
+  else if(k==="p"||k===" "){togglePause();e.preventDefault();}
+  else if(["1","2","3","4"].includes(k)){tool=["mirror","relay","anchor","erase"][+k-1];refreshUI();}
+  else if(k==="escape")showMenu();
+});
+
+/* ---------- drawing ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function draw(now){
+  const t=now/1000;
+  ctx.save();
+  if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85;if(shake<.3)shake=0;}
+  // water
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#0a3a5c");g.addColorStop(.55,"#072c4a");g.addColorStop(1,"#041e36");
+  ctx.fillStyle=g;ctx.fillRect(-10,-10,W+20,H+20);
+  // moon glitter + waves
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const cx=x*CELL,cy=y*CELL;
+    ctx.strokeStyle="rgba(125,211,252,.07)";ctx.lineWidth=1;
+    ctx.strokeRect(cx+.5,cy+.5,CELL-1,CELL-1);
+    const ph=Math.sin(t*1.4+x*1.7+y*2.3)*4;
+    ctx.strokeStyle="rgba(147,197,253,.16)";ctx.lineWidth=2;ctx.beginPath();
+    ctx.arc(cx+26+ph,cy+70,11,Math.PI*1.08,Math.PI*1.72);ctx.stroke();
+    ctx.beginPath();ctx.arc(cx+64-ph,cy+30,8,Math.PI*1.08,Math.PI*1.72);ctx.stroke();
+    const tw=Math.sin(t*2+x*12.9+y*78.2);
+    if(tw>.86){ctx.fillStyle="rgba(255,240,200,"+((tw-.86)*3)+")";
+      ctx.fillRect(cx+14+((x*37+y*17)%64),cy+12+((x*13+y*41)%66),2.4,2.4);}
+  }
+  // sand
+  for(const [x,y] of level.sand){
+    const cx=x*CELL,cy=y*CELL,flooded=floodLeft>0;
+    ctx.fillStyle=flooded?"rgba(14,90,140,.85)":"#c9a86a";
+    rr(cx+5,cy+5,CELL-10,CELL-10,16);ctx.fill();
+    ctx.fillStyle=flooded?"rgba(186,230,253,.5)":"rgba(120,86,40,.5)";
+    for(let i=0;i<7;i++){const px=cx+16+((x*31+y*17+i*23)%62),py=cy+16+((x*13+y*29+i*19)%62);
+      ctx.beginPath();ctx.arc(px,py,2.2,0,7);ctx.fill();}
+    if(flooded){ctx.strokeStyle="rgba(224,242,254,.75)";ctx.lineWidth=2.5;
+      for(let i=0;i<3;i++){ctx.beginPath();
+        ctx.arc(cx+26+i*22,cy+34+Math.sin(t*3+i)*3,9,Math.PI*1.05,Math.PI*1.95);ctx.stroke();}}
+    else if(level.tide&&tideClock<=6&&Math.sin(t*8)>0){
+      ctx.strokeStyle="rgba(251,113,133,.9)";ctx.lineWidth=3;rr(cx+5,cy+5,CELL-10,CELL-10,16);ctx.stroke();}
+    ctx.font="15px sans-serif";ctx.fillText("🏖",cx+8,cy+22);
+  }
+  // hint ghost
+  if(hintGhost&&now<hintUntil){
+    const {x,y,type,orient}=hintGhost,cx=x*CELL,cy=y*CELL,pulse=.55+.45*Math.sin(t*6);
+    ctx.strokeStyle="rgba(255,209,102,"+pulse+")";ctx.lineWidth=4;
+    rr(cx+7,cy+7,CELL-14,CELL-14,14);ctx.stroke();
+    ctx.globalAlpha=.75;
+    if(type==="mirror")drawMirror(cx,cy,orient,true);
+    else if(type==="relay")drawRelay(cx,cy,true,t);
+    else{ctx.font="34px sans-serif";ctx.textAlign="center";ctx.fillText("⚓",cx+48,cy+62);ctx.textAlign="left";}
+    ctx.globalAlpha=1;
+  }
+  // hover / cursor
+  const focus=hover||cursor;
+  if(focus&&!over){ctx.strokeStyle=hover?"rgba(255,255,255,.55)":"rgba(255,209,102,.85)";
+    ctx.lineWidth=hover?2:3;ctx.setLineDash(hover?[]:[7,6]);
+    rr(focus.x*CELL+4,focus.y*CELL+4,CELL-8,CELL-8,13);ctx.stroke();ctx.setLineDash([]);}
+  // beams (under pieces' glow, over water)
+  drawBeams(t);
+  // rocks
+  for(const [x,y] of level.rocks)drawRock(x*CELL,y*CELL,x,y);
+  // lighthouse
+  drawLighthouse(level.src[0]*CELL,level.src[1]*CELL,t);
+  // boats
+  for(const [x,y] of level.targets)drawBoat(x*CELL,y*CELL,litSet.has(key(x,y)),t,x);
+  // pieces
+  for(const [k,p] of pieces){
+    if(drag&&drag.moved&&k===key(drag.x,drag.y))continue;
+    const [x,y]=k.split(",").map(Number);
+    const pop=p.born?Math.min(1,(now-p.born)/180):1,sc=.6+.4*pop;
+    ctx.save();ctx.translate(x*CELL+48,y*CELL+48);ctx.scale(sc,sc);
+    ctx.translate(-(x*CELL+48),-(y*CELL+48));
+    if(p.type==="mirror")drawMirror(x*CELL,y*CELL,p.orient,false);
+    else drawRelay(x*CELL,y*CELL,relayLit.has(k),t);
+    ctx.restore();
+    if(p.anchored){ctx.font="19px sans-serif";ctx.fillText("⚓",x*CELL+66,y*CELL+88);
+      ctx.strokeStyle="rgba(125,211,252,.65)";ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(x*CELL+48,y*CELL+48,40,0,7);ctx.stroke();}
+    else if(isSand(x,y)&&level.tide){
+      ctx.font="bold 15px sans-serif";ctx.fillStyle="#7c2d12";
+      ctx.fillText("⚠",x*CELL+72,y*CELL+24);}
+  }
+  // drag ghost
+  if(drag&&drag.moved&&hover){
+    ctx.globalAlpha=.8;
+    if(drag.piece.type==="mirror")drawMirror(hover.x*CELL,hover.y*CELL,drag.piece.orient,true);
+    else drawRelay(hover.x*CELL,hover.y*CELL,false,t);
+    ctx.globalAlpha=1;
+  }
+  // hold-to-win ring
+  if(litSet.size===level.targets.length&&!over){
+    const p=holdTime/HOLD_TO_WIN;
+    ctx.strokeStyle="rgba(255,209,102,.25)";ctx.lineWidth=9;
+    ctx.beginPath();ctx.arc(W/2,58,34,0,7);ctx.stroke();
+    ctx.strokeStyle="#ffd166";ctx.lineCap="round";
+    ctx.beginPath();ctx.arc(W/2,58,34,-Math.PI/2,-Math.PI/2+p*Math.PI*2);ctx.stroke();
+    ctx.font="26px sans-serif";ctx.textAlign="center";ctx.fillText("✨",W/2,67);ctx.textAlign="left";
+  }
+  // particles + floaters
+  for(const pt of particles){ctx.globalAlpha=Math.max(0,1-pt.t/pt.life);
+    ctx.fillStyle=pt.col;ctx.beginPath();ctx.arc(pt.x,pt.y,pt.r,0,7);ctx.fill();}
+  ctx.globalAlpha=1;
+  ctx.font="bold 17px sans-serif";ctx.textAlign="center";
+  for(const f of floaters){ctx.globalAlpha=Math.max(0,1-f.t/1.4);ctx.fillStyle=f.col;
+    ctx.fillText(f.txt,f.x,f.y-f.t*34);}
+  ctx.globalAlpha=1;ctx.textAlign="left";
+  // vignette
+  const v=ctx.createRadialGradient(W/2,H/2,H*.42,W/2,H/2,H*.95);
+  v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(1,6,14,.42)");
+  ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(paused&&!overlayOpen()){
+    ctx.fillStyle="rgba(2,8,18,.55)";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#eaf4ff";ctx.font="800 44px sans-serif";ctx.textAlign="center";
+    ctx.fillText("⏸ PAUSED",W/2,H/2);ctx.font="17px sans-serif";ctx.fillStyle="#9db8d6";
+    ctx.fillText("Press P or Space to resume",W/2,H/2+36);ctx.textAlign="left";
+  }
+  ctx.restore();
+}
+function drawBeams(t){
+  if(!segments.length)return;
+  ctx.lineCap="round";
+  for(const pass of[[15,"rgba(255,170,40,.20)"],[7,"rgba(255,209,102,.5)"],[2.6,"rgba(255,248,220,.95)"]]){
+    ctx.strokeStyle=pass[1];ctx.lineWidth=pass[0];ctx.beginPath();
+    for(const [x0,y0,x1,y1] of segments){
+      ctx.moveTo(x0*CELL+48,y0*CELL+48);ctx.lineTo(x1*CELL+48,y1*CELL+48);}
+    ctx.stroke();
+  }
+  // travelling photons
+  ctx.fillStyle="rgba(255,255,235,.95)";
+  segments.forEach(([x0,y0,x1,y1],i)=>{
+    const p=((t*.9+i*.37)%1);
+    const px=(x0+(x1-x0)*p)*CELL+48,py=(y0+(y1-y0)*p)*CELL+48;
+    ctx.beginPath();ctx.arc(px,py,3.1,0,7);ctx.fill();
+  });
+}
+function glow(cx,cy,r,col,a){
+  const g=ctx.createRadialGradient(cx,cy,2,cx,cy,r);
+  g.addColorStop(0,col.replace("A",a));g.addColorStop(1,col.replace("A","0"));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+}
+function drawMirror(cx,cy,orient,ghost){
+  ctx.fillStyle="#5b3a1e";rr(cx+42,cy+58,12,28,5);ctx.fill(); // post
+  ctx.save();ctx.translate(cx+48,cy+48);ctx.rotate(orient?Math.PI/4:-Math.PI/4);
+  const g=ctx.createLinearGradient(-34,0,34,0);
+  g.addColorStop(0,"#8a5a2b");g.addColorStop(.5,"#d9a45b");g.addColorStop(1,"#8a5a2b");
+  ctx.fillStyle=g;rr(-36,-7,72,14,7);ctx.fill();
+  const s=ctx.createLinearGradient(0,-6,0,6);
+  s.addColorStop(0,"#ffffff");s.addColorStop(.45,"#bfe6ff");s.addColorStop(1,"#5ea8d8");
+  ctx.fillStyle=s;rr(-33,-4.5,66,9,4.5);ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,.9)";ctx.fillRect(-24,-3,20,2.4);
+  ctx.restore();
+  if(!ghost)glow(cx+48,cy+48,44,"rgba(255,220,150,A)",.35);
+}
+function drawRelay(cx,cy,lit,t){
+  ctx.fillStyle="#4a2f18";rr(cx+43,cy+56,10,30,4);ctx.fill();
+  ctx.strokeStyle="#2b1c0e";ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(cx+48,cy+30,9,Math.PI,0);ctx.stroke();
+  const flick=lit?1+Math.sin(t*11+cx)*.06:.55;
+  glow(cx+48,cy+44,lit?86:46,"rgba(255,180,70,A)",(lit?.75:.3)*flick);
+  const g=ctx.createRadialGradient(cx+42,cy+36,3,cx+48,cy+44,24);
+  g.addColorStop(0,lit?"#fff7d6":"#ffe9b8");g.addColorStop(.6,lit?"#ffb84d":"#c98f3d");
+  g.addColorStop(1,lit?"#e07b24":"#8a5a2b");
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(cx+48,cy+44,19,23,0,0,7);ctx.fill();
+  ctx.strokeStyle="rgba(90,50,16,.8)";ctx.lineWidth=2;
+  for(const dx of[-11,0,11]){ctx.beginPath();ctx.ellipse(cx+48,cy+44,Math.abs(dx)+4,23,0,0,7);ctx.stroke();}
+  ctx.fillStyle="#3a2403";rr(cx+36,cy+19,24,6,3);ctx.fill();rr(cx+36,cy+64,24,6,3);ctx.fill();
+}
+function drawRock(cx,cy,x,y){
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(cx+48,cy+76,34,9,0,0,7);ctx.fill();
+  const pts=[[18,74],[26,40],[44,24],[66,30],[80,52],[76,74]];
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(cx+p[0],cy+p[1]):ctx.moveTo(cx+p[0],cy+p[1]));
+  ctx.closePath();
+  const g=ctx.createLinearGradient(cx,cy+20,cx,cy+78);
+  g.addColorStop(0,"#7d8fa8");g.addColorStop(1,"#3c4c63");ctx.fillStyle=g;ctx.fill();
+  ctx.strokeStyle="rgba(200,225,255,.35)";ctx.lineWidth=2;ctx.stroke();
+  ctx.strokeStyle="rgba(20,32,48,.55)";ctx.beginPath();
+  ctx.moveTo(cx+44,cy+26);ctx.lineTo(cx+50,cy+52);ctx.lineTo(cx+38,cy+70);ctx.stroke();
+}
+function drawLighthouse(cx,cy,t){
+  glow(cx+48,cy+30,92,"rgba(255,205,100,A)",.8+.15*Math.sin(t*2.4));
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(cx+48,cy+86,36,9,0,0,7);ctx.fill();
+  for(let i=0;i<4;i++){ctx.fillStyle=i%2?"#e8eef7":"#d64550";
+    const wTop=17+i*3.4,wBot=20.4+i*3.4,y0=cy+40+i*12;
+    ctx.beginPath();ctx.moveTo(cx+48-wTop,y0);ctx.lineTo(cx+48+wTop,y0);
+    ctx.lineTo(cx+48+wBot,y0+12);ctx.lineTo(cx+48-wBot,y0+12);ctx.closePath();ctx.fill();}
+  ctx.fillStyle="#22334d";rr(cx+28,cy+16,40,26,5);ctx.fill();
+  const g=ctx.createRadialGradient(cx+48,cy+29,2,cx+48,cy+29,15);
+  g.addColorStop(0,"#ffffff");g.addColorStop(.5,"#ffd166");g.addColorStop(1,"#ff9f43");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx+48,cy+29,13,0,7);ctx.fill();
+  ctx.fillStyle="#16263f";ctx.beginPath();
+  ctx.moveTo(cx+24,cy+17);ctx.lineTo(cx+48,cy+2);ctx.lineTo(cx+72,cy+17);ctx.closePath();ctx.fill();
+}
+function drawBoat(cx,cy,lit,t,seed){
+  const bob=Math.sin(t*1.8+seed*2.1)*3.5,tilt=Math.sin(t*1.3+seed)*.045;
+  if(lit)glow(cx+48,cy+34+bob,78,"rgba(255,190,80,A)",.8);
+  ctx.save();ctx.translate(cx+48,cy+56+bob);ctx.rotate(tilt);
+  ctx.fillStyle="rgba(0,0,0,.28)";ctx.beginPath();ctx.ellipse(0,26-bob,36,8,0,0,7);ctx.fill();
+  ctx.fillStyle=lit?"#8a5a2b":"#4c4238";
+  ctx.beginPath();ctx.moveTo(-36,4);ctx.lineTo(36,4);ctx.lineTo(24,24);ctx.lineTo(-24,24);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle=lit?"#d64550":"#5b6b80";ctx.fillRect(-36,0,72,6);
+  ctx.strokeStyle="#2b1c0e";ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(0,2);ctx.lineTo(0,-36);ctx.stroke();
+  ctx.fillStyle=lit?"rgba(255,244,214,.95)":"rgba(160,180,205,.55)";
+  ctx.beginPath();ctx.moveTo(3,-34);ctx.lineTo(3,-6);ctx.lineTo(26,-6);ctx.closePath();ctx.fill();
+  // lantern at mast top
+  const g=ctx.createRadialGradient(0,-42,1,0,-42,13);
+  g.addColorStop(0,"#ffffff");g.addColorStop(.55,lit?"#ffd166":"#7d8fa8");
+  g.addColorStop(1,lit?"#ff9f43":"#46586e");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,-42,lit?10:8,0,7);ctx.fill();
+  ctx.strokeStyle="#2b1c0e";ctx.lineWidth=2;ctx.stroke();
+  ctx.restore();
+  if(lit){ctx.font="16px sans-serif";ctx.fillText("✨",cx+66,cy+20+bob);}
+}
+
+/* ---------- main loop ---------- */
+let lastTs=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-lastTs)/1000);lastTs=now;
+  if(level&&!paused&&!over&&!overlayOpen()){
+    elapsed+=dt;timeLeft-=dt;
+    if(level.tide){
+      if(floodLeft>0){floodLeft-=dt;
+        if(floodLeft<=0){floodLeft=0;tideClock=level.tide;$("tideBanner").classList.remove("show");}}
+      else{
+        tideClock-=dt;
+        $("tideBanner").classList.toggle("show",tideClock<=6);
+        if(tideClock<=0){ // tide arrives
+          floodLeft=7;sfx.splash();shake=Math.max(shake,4);
+          let washed=0;
+          for(const [k,p] of[...pieces]){
+            const [x,y]=k.split(",").map(Number);
+            if(isSand(x,y)&&!p.anchored){pieces.delete(k);washed++;
+              burst(x*CELL+48,y*CELL+48,"#7dd3fc",22);
+              floaters.push({x:x*CELL+48,y:y*CELL+20,txt:"🌊 washed away!",t:0,col:"#7dd3fc"});}
+          }
+          if(washed){toast("🌊 The tide washed away "+washed+" unanchored piece"+(washed>1?"s":"")+" (oil refunded). Anchor sand pieces!");}
+          else toast("🌊 Tide's in — sand is underwater for a few seconds.");
+          traceBeam();refreshUI();
+        }
+      }
+    }
+    if(litSet.size===level.targets.length){
+      holdTime+=dt;
+      if(Math.random()<.35){const b=level.targets[(Math.random()*level.targets.length)|0];
+        burst(b[0]*CELL+48,b[1]*CELL+16,"#ffe9a8",2);}
+      if(holdTime>=HOLD_TO_WIN)winLevel();
+    }else holdTime=0;
+    if(timeLeft<=0&&!over){timeLeft=0;loseLevel();}
+    updateHUD();
+  }
+  for(const pt of particles){pt.t+=dt;pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.vy+=190*dt;}
+  particles=particles.filter(p=>p.t<p.life);
+  for(const f of floaters)f.t+=dt;
+  floaters=floaters.filter(f=>f.t<1.4);
+  if(level)draw(now);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- boot ---------- */
+loadLevel(LEVELS[Math.min(save.unlocked-1,LEVELS.length-1)],
+          Math.min(save.unlocked-1,LEVELS.length-1),"campaign");
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
